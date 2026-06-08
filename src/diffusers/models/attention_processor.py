@@ -2796,6 +2796,13 @@ class AttnProcessor2_0:
 
         hidden_states = hidden_states / attn.rescale_output_factor
 
+        # kvo_cache opt-in: only return the (output, cache) tuple when caching is ACTIVE (a cache was
+        # threaded in). For plain attention — VAE self-attn, generic Attention callers that pass no cache
+        # and unpack a bare tensor (e.g. UNetMidBlock2D.forward: `hidden_states = attn(...)`) — return the
+        # bare tensor so behavior is byte-identical to stock diffusers. (Returning a tuple unconditionally
+        # leaked into the Flux2 VAE decoder -> resnet(tuple) -> group_norm '.dim()' on tuple crash.)
+        if kvo_cache is None:
+            return hidden_states
         return hidden_states, kvo_cache
 
 
