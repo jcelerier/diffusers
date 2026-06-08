@@ -1587,9 +1587,9 @@ class ControlNetXSCrossAttnMidBlock2D(nn.Module):
 
         if apply_control:
             h_ctrl = torch.cat([h_ctrl, self.base_to_ctrl(h_base)], dim=1)  # concat base -> ctrl
-        h_base = self.base_midblock(h_base, **joint_args)  # apply base mid block
+        h_base, _ = self.base_midblock(h_base, **joint_args)  # apply base mid block
         if apply_control:
-            h_ctrl = self.ctrl_midblock(h_ctrl, **joint_args)  # apply ctrl mid block
+            h_ctrl, _ = self.ctrl_midblock(h_ctrl, **joint_args)  # apply ctrl mid block
             h_base = h_base + self.ctrl_to_base(h_ctrl) * conditioning_scale  # add ctrl -> base
 
         return h_base, h_ctrl

@@ -11,7 +11,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from typing import Any
+from typing import Any, List, Optional
 
 import torch
 import torch.nn.functional as F
@@ -331,6 +331,7 @@ class Transformer2DModel(LegacyModelMixin, LegacyConfigMixin):
         cross_attention_kwargs: dict[str, Any] = None,
         attention_mask: torch.Tensor | None = None,
         encoder_attention_mask: torch.Tensor | None = None,
+        kvo_cache: Optional[List[torch.Tensor]] = None,
         return_dict: bool = True,
     ):
         """
@@ -411,7 +412,8 @@ class Transformer2DModel(LegacyModelMixin, LegacyConfigMixin):
             )
 
         # 2. Blocks
-        for block in self.transformer_blocks:
+        kvo_cache_out = []
+        for idx, block in enumerate(self.transformer_blocks):
             if torch.is_grad_enabled() and self.gradient_checkpointing:
                 hidden_states = self._gradient_checkpointing_func(
                     block,
@@ -424,6 +426,7 @@ class Transformer2DModel(LegacyModelMixin, LegacyConfigMixin):
                     class_labels,
                 )
             else:
+                block_cache_in = kvo_cache[idx] if kvo_cache else None
                 hidden_states = block(
                     hidden_states,
                     attention_mask=attention_mask,
@@ -432,7 +435,12 @@ class Transformer2DModel(LegacyModelMixin, LegacyConfigMixin):
                     timestep=timestep,
                     cross_attention_kwargs=cross_attention_kwargs,
                     class_labels=class_labels,
+                    kvo_cache=block_cache_in,
                 )
+                if isinstance(hidden_states, tuple):
+                    hidden_states, block_cache_out = hidden_states
+                    if block_cache_out is not None:
+                        kvo_cache_out.append(block_cache_out)
 
         # 3. Output
         if self.is_input_continuous:
@@ -457,9 +465,9 @@ class Transformer2DModel(LegacyModelMixin, LegacyConfigMixin):
             )
 
         if not return_dict:
-            return (output,)
+            return (output, kvo_cache_out,)
 
-        return Transformer2DModelOutput(sample=output)
+        return Transformer2DModelOutput(sample=output, kvo_cache=kvo_cache_out)
 
     def _operate_on_continuous_inputs(self, hidden_states):
         batch, _, height, width = hidden_states.shape

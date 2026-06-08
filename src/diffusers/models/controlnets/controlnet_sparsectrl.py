@@ -674,7 +674,7 @@ class SparseControlNetModel(ModelMixin, AttentionMixin, ConfigMixin, FromOrigina
         # 4. mid
         if self.mid_block is not None:
             if hasattr(self.mid_block, "has_cross_attention") and self.mid_block.has_cross_attention:
-                sample = self.mid_block(
+                sample, _ = self.mid_block(
                     sample,
                     emb,
                     encoder_hidden_states=encoder_hidden_states,

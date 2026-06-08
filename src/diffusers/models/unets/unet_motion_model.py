@@ -2050,7 +2050,7 @@ class UNetMotionModel(ModelMixin, AttentionMixin, ConfigMixin, UNet2DConditionLo
                     cross_attention_kwargs=cross_attention_kwargs,
                 )
             else:
-                sample = self.mid_block(
+                sample, _ = self.mid_block(
                     sample,
                     emb,
                     encoder_hidden_states=encoder_hidden_states,

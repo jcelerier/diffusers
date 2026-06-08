@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import inspect
 import math
-from typing import Callable
+from typing import Callable, List, Optional
 
 import torch
 import torch.nn.functional as F
@@ -571,6 +571,7 @@ class Attention(nn.Module):
         hidden_states: torch.Tensor,
         encoder_hidden_states: torch.Tensor | None = None,
         attention_mask: torch.Tensor | None = None,
+        kvo_cache: Optional[List[torch.Tensor]] = None,
         **cross_attention_kwargs,
     ) -> torch.Tensor:
         r"""
@@ -604,13 +605,23 @@ class Attention(nn.Module):
             )
         cross_attention_kwargs = {k: w for k, w in cross_attention_kwargs.items() if k in attn_parameters}
 
-        return self.processor(
-            self,
-            hidden_states,
-            encoder_hidden_states=encoder_hidden_states,
-            attention_mask=attention_mask,
-            **cross_attention_kwargs,
-        )
+        if encoder_hidden_states is None:
+            return self.processor(
+                self,
+                hidden_states,
+                encoder_hidden_states=encoder_hidden_states,
+                attention_mask=attention_mask,
+                kvo_cache=kvo_cache,
+                **cross_attention_kwargs,
+            )
+        else:
+            return self.processor(
+                self,
+                hidden_states,
+                encoder_hidden_states=encoder_hidden_states,
+                attention_mask=attention_mask,
+                **cross_attention_kwargs,
+            )
 
     def batch_to_head_dim(self, tensor: torch.Tensor) -> torch.Tensor:
         r"""
@@ -2709,6 +2720,7 @@ class AttnProcessor2_0:
         encoder_hidden_states: torch.Tensor | None = None,
         attention_mask: torch.Tensor | None = None,
         temb: torch.Tensor | None = None,
+        kvo_cache: Optional[List[torch.Tensor]] = None,
         *args,
         **kwargs,
     ) -> torch.Tensor:
@@ -2784,7 +2796,7 @@ class AttnProcessor2_0:
 
         hidden_states = hidden_states / attn.rescale_output_factor
 
-        return hidden_states
+        return hidden_states, kvo_cache
 
 
 class XLAFlashAttnProcessor2_0:

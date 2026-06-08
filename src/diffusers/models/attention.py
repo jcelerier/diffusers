@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Any, Callable
+from typing import Any, Callable, List, Optional, Tuple
 
 import torch
 import torch.nn as nn
@@ -967,7 +967,8 @@ class BasicTransformerBlock(nn.Module):
         cross_attention_kwargs: dict[str, Any] = None,
         class_labels: torch.LongTensor | None = None,
         added_cond_kwargs: dict[str, torch.Tensor] | None = None,
-    ) -> torch.Tensor:
+        kvo_cache: torch.Tensor | None = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
         if cross_attention_kwargs is not None:
             if cross_attention_kwargs.get("scale", None) is not None:
                 logger.warning("Passing `scale` to `cross_attention_kwargs` is deprecated. `scale` will be ignored.")
@@ -1006,8 +1007,13 @@ class BasicTransformerBlock(nn.Module):
             norm_hidden_states,
             encoder_hidden_states=encoder_hidden_states if self.only_cross_attention else None,
             attention_mask=attention_mask,
+            kvo_cache=kvo_cache,
             **cross_attention_kwargs,
         )
+        if isinstance(attn_output, tuple):
+            attn_output, kvo_cache_out = attn_output
+        else:
+            kvo_cache_out = None
 
         if self.norm_type == "ada_norm_zero":
             attn_output = gate_msa.unsqueeze(1) * attn_output
@@ -1046,6 +1052,8 @@ class BasicTransformerBlock(nn.Module):
                 attention_mask=encoder_attention_mask,
                 **cross_attention_kwargs,
             )
+            if isinstance(attn_output, tuple):
+                attn_output = attn_output[0]
             hidden_states = attn_output + hidden_states
 
         # 4. Feed-forward
@@ -1077,6 +1085,8 @@ class BasicTransformerBlock(nn.Module):
         if hidden_states.ndim == 4:
             hidden_states = hidden_states.squeeze(1)
 
+        if kvo_cache is not None or kvo_cache_out is not None:
+            return hidden_states, kvo_cache_out
         return hidden_states
 
 
