@@ -5,7 +5,6 @@ on:
 
 env:
   DIFFUSERS_IS_CI: yes
-  HF_HOME: /mnt/cache
   OMP_NUM_THREADS: 8
   MKL_NUM_THREADS: 8
   HF_XET_HIGH_PERFORMANCE: 1
@@ -17,9 +16,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  run_fast_tests_apple_m1:
-    name: Fast PyTorch MPS tests on MacOS
-    runs-on: macos-13-xlarge
+  run_fast_tests_mps:
+    name: Fast PyTorch MPS tests on macOS
+    runs-on: xcode-27-xlarge
 
     steps:
     - name: Checkout diffusers
@@ -27,38 +26,27 @@ jobs:
       with:
         fetch-depth: 2
 
-    - name: Clean checkout
-      shell: arch -arch arm64 bash {0}
-      run: |
-        git clean -fxd
-
-    - name: Setup miniconda
-      uses: ./.github/actions/setup-miniconda
+    - name: Set up native Python
+      uses: actions/setup-python@v6
       with:
-        python-version: 3.9
+        python-version: '3.11'
+        architecture: arm64
 
     - name: Install dependencies
-      shell: arch -arch arm64 bash {0}
       run: |
-        ${CONDA_RUN} python -m pip install --upgrade pip uv
-        ${CONDA_RUN} python -m uv pip install -e ".[quality]"
-        ${CONDA_RUN} python -m uv pip install torch torchvision torchaudio
-        ${CONDA_RUN} python -m uv pip install accelerate@git+https://github.com/huggingface/accelerate.git
-        ${CONDA_RUN} python -m uv pip install transformers --upgrade
-        uv pip uninstall tokenizers && uv pip install "tokenizers<=0.23.0"
+        python -m pip install -e ".[quality,test]" torch torchaudio \
+          "accelerate @ git+https://github.com/huggingface/accelerate.git" "tokenizers<=0.23.0"
 
     - name: Environment
-      shell: arch -arch arm64 bash {0}
       run: |
-        ${CONDA_RUN} python utils/print_env.py
+        python utils/print_env.py
+        python -c 'import torch; print(torch.ones(1, device="mps").item())'
 
-    - name: Run fast PyTorch tests on M1 (MPS)
-      shell: arch -arch arm64 bash {0}
+    - name: Run fast PyTorch tests on MPS
       env:
-        HF_HOME: /System/Volumes/Data/mnt/cache
+        DIFFUSERS_TEST_DEVICE: mps
         HF_TOKEN: ${{ secrets.HF_TOKEN }}
-      run: |
-        ${CONDA_RUN} python -m pytest -n 0 --make-reports=tests_torch_mps tests/
+      run: python -m pytest -n 0 --make-reports=tests_torch_mps tests/
 
     - name: Failure short reports
       if: ${{ failure() }}
